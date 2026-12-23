@@ -1,48 +1,106 @@
-# WorkPulse
+<p align="center">
+  <a href="https://workpulse-lovat.vercel.app/demo"><img src="docs/banner.png" alt="WorkPulse: GPS and face-matched attendance, with HR in one place" width="100%"></a>
+</p>
 
-Attendance and HR software for small companies. Staff check in with GPS and a face match, and HR runs leave, payroll slips, reports and assets from one dashboard.
+<p align="center">
+  <img alt="React 18" src="https://img.shields.io/badge/React_18-20232A?logo=react&logoColor=61DAFB">
+  <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white">
+  <img alt="Supabase" src="https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=white">
+  <img alt="PostgreSQL" src="https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white">
+  <img alt="Vercel" src="https://img.shields.io/badge/Vercel-000000?logo=vercel&logoColor=white">
+</p>
 
-**[Open the live site](https://workpulse-lovat.vercel.app)** and press **Try demo**. There is no signup, and all demo data is made up.
+<h3 align="center">
+  <a href="https://workpulse-lovat.vercel.app/demo">Try it as an admin</a>
+  &nbsp;·&nbsp;
+  <a href="https://workpulse-lovat.vercel.app/demo?view=employee">Try it as an employee</a>
+</h3>
 
-## What it does
+<p align="center">Both links open the app directly. No signup, and all demo data is made up.</p>
 
-- **Verified check-in:** compares the phone's location with the office, then matches a live selfie with the registered photo. The face match runs in the browser with `face-api`.
-- **Roles:** employees, HR, company admins and a platform admin each get their own screens and permissions.
-- **HR tools:** leave requests and approvals, salary slips, daily reports, assets, broadcasts and analytics.
-- **AI assistant:** answers questions such as "Who is absent today?" from the company's own data.
+---
+
+I built WorkPulse for small companies that track attendance in one place, leave in another and payroll somewhere else. Staff check in from their phone, and HR runs the rest from one dashboard.
+
+| Who was here this week | Who wants time off |
+| --- | --- |
+| ![Analytics page with weekly attendance and departments](docs/analytics.png) | ![Leave approvals page](docs/leave.png) |
+
+## What you can do with it
+
+- 📍 **Check in with proof.** The app compares your location with the office, then matches a live selfie with your registered photo.
+- 🗓️ **Handle leave.** Employees request it, and HR approves or rejects it.
+- 📊 **See problems early.** Alerts point out missing reports, falling hours and people who have been away for two days.
+- 💬 **Ask in plain English.** The AI assistant answers questions like "Who is absent today?" from the company's own data.
+- 🧾 **Keep records together.** Salary slips, daily reports, assets and company announcements.
+
+**Two minutes to spare?** Open the employee demo and request leave. Then switch to the admin view at the top and approve it.
+
+## How a check-in works
+
+```mermaid
+flowchart LR
+  A[Tap Verify GPS] --> B{Within the<br/>office radius?}
+  B -- No --> X[Check-in refused]
+  B -- Yes --> C[Take a live selfie]
+  C --> D{Matches the<br/>registered face?}
+  D -- No, 3 tries --> Y[Contact HR]
+  D -- Yes --> E[Marked present or late]
+  E --> F[Submit daily report]
+  F --> G[Check out]
+```
+
+The face match uses [`face-api`](https://github.com/vladmandic/face-api) and runs in the browser, so selfies never leave the phone.
 
 ## How it is built
 
-| Part | Technology |
-| --- | --- |
-| Web app | React 18, Vite, React Router, Recharts |
-| Data, sign-in and files | Supabase (Postgres, Auth, Storage) |
-| AI endpoint | Vercel function calling models on NVIDIA's API |
+```mermaid
+flowchart LR
+  U[React app] -->|sign in, data, files| S[(Supabase<br/>Postgres, Auth, Storage)]
+  U -->|question and login token| V[Vercel function]
+  V -->|checks membership| S
+  V -->|asks| N[Language model<br/>on NVIDIA's API]
+```
 
-## Security
+**Privacy is enforced in the database, not only on the screen.**
 
-- Postgres row level security separates companies and roles. Employees see only their own salary, attendance and leave.
-- The database assigns roles during registration, so the browser cannot ask for a higher one.
-- ID proofs, face photos and salary slips are in private storage and open through links that expire after five minutes.
-- The AI endpoint accepts only signed-in members of approved companies and limits how often each person can ask.
-- The demo runs on made-up data in the visitor's browser and never contacts the database.
+- Postgres row level security keeps companies apart, and employees see only their own salary, attendance and leave.
+- The database assigns roles during sign-up. The browser cannot ask for a higher one.
+- ID proofs, face photos and salary slips sit in private storage and open through links that expire after five minutes.
+- The AI endpoint answers only signed-in members of approved companies, and limits how often each person can ask.
+- The demo runs entirely in your browser and never touches the real database.
 
-### Known limits
-
-- Location and face checks run on the employee's device, so a technical person could fake them. Moving the match to a server would fix this.
-- The AI rate limit is counted per server instance, not globally.
+The rules are in [`supabase/migrations`](supabase/migrations).
 
 ## Run it yourself
 
-1. Install the packages with `npm install`.
-2. In a new Supabase project, run `schema.sql`, then the file in `supabase/migrations`.
-3. Add these to `.env.local`:
+```bash
+git clone https://github.com/Maroofshaikh43/workpulse-hr.git
+cd workpulse-hr
+npm install
+npm run dev
+```
+
+The demo works straight away at `http://localhost:5173/demo`. For real accounts:
+
+1. Create a Supabase project. Run `schema.sql`, then the file in `supabase/migrations`.
+2. Create `.env.local`:
 
    ```
    VITE_SUPABASE_URL=
    VITE_SUPABASE_ANON_KEY=
    ```
 
-4. Start the app with `npm run dev`. The demo works even without step 2 or 3.
+3. On Vercel, also set `NVIDIA_API_KEY` for the assistant. To choose the models, set `NVIDIA_MODELS` to a comma-separated list.
 
-On Vercel, also set `NVIDIA_API_KEY`. `NVIDIA_MODELS` is optional: a comma-separated list of models to try in order.
+## What I would improve next
+
+- Move the face and location checks to a server. They run on the employee's device today, so a technical person could fake them.
+- Count AI requests across all servers. The limit is currently per server instance.
+
+---
+
+<p align="center">
+  Built by <strong>Maroof Shaikh</strong>, AI and automation engineer in Dubai.<br>
+  <a href="https://www.linkedin.com/in/maroofshaikh43">LinkedIn</a> · <a href="https://github.com/Maroofshaikh43">GitHub</a>
+</p>

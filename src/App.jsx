@@ -5,6 +5,7 @@ import { WorkPulseLogo } from "./brand";
 import Dashboard from "./Dashboard";
 import LandingPage from "./LandingPage";
 import PendingDocuments from "./components/PendingDocuments";
+import { startDemo } from "./demo/mode";
 import { supabase } from "./supabase";
 import Leave from "./pages/Leave";
 import Mail from "./pages/Mail";
@@ -145,6 +146,15 @@ function BlockedScreen({ reason, company, onLogout }) {
       </div>
     </div>
   );
+}
+
+// A link that opens the demo directly. Add ?view=employee for the employee side.
+function DemoEntry() {
+  useEffect(() => {
+    const view = new URLSearchParams(window.location.search).get("view");
+    startDemo(view === "employee" ? "employee" : "admin");
+  }, []);
+  return <LoadingScreen label="Opening the demo..." />;
 }
 
 function ProtectedRoute({ session, profile, company, loading, blockReason, onLogout, children }) {
@@ -363,6 +373,7 @@ export default function App() {
           )
         }
       />
+      <Route path="/demo" element={<DemoEntry />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route
         path="/super-admin"
