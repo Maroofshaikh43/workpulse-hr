@@ -4,7 +4,7 @@ name: Keep database awake
 # GitHub turns this schedule off after 60 days without a commit. Turn it back on from the Actions tab.
 on:
   schedule:
-    - cron: "17 5 */2 * *"
+    - cron: "17 5 */3 * *"
   workflow_dispatch:
   push:
     branches: [main]
