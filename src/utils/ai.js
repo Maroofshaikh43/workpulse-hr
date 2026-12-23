@@ -1,39 +1,25 @@
+import { answerFromDemoData } from "../demo/assistant";
+import { demoRole, supabase } from "../supabase";
+
+const FALLBACK = "Sorry, I could not process that. Please try again.";
+
 export const askAI = async (prompt, context) => {
+  if (demoRole) return answerFromDemoData(prompt, context);
+
   try {
+    const { data } = await supabase.auth.getSession();
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${data.session?.access_token ?? ""}`,
       },
-      body: JSON.stringify({
-        messages: [
-          {
-            role: "user",
-            content: prompt,
-          },
-        ],
-        context,
-      }),
+      body: JSON.stringify({ prompt, context }),
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      let parsedError = errorText;
-
-      try {
-        const errorJson = JSON.parse(errorText);
-        parsedError = errorJson.details || errorJson.error || errorText;
-      } catch {
-        parsedError = errorText || "Request failed";
-      }
-
-      throw new Error(parsedError || "Request failed");
-    }
-
-    const data = await response.json();
-    return data.reply ?? "Sorry I could not process that. Please try again.";
+    const result = await response.json();
+    return result.reply ?? result.error ?? FALLBACK;
   } catch (error) {
     console.error("AI error:", error);
-    return "Sorry I could not process that. Please try again.";
+    return FALLBACK;
   }
 };

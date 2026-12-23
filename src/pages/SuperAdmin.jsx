@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PrivateFileButton, PrivateImage } from "../components/PrivateFile";
 import { useOutletContext } from "react-router-dom";
 import { formatDate, getFirstDayOfCurrentMonth, getToday, hoursBetween } from "../utils";
 
@@ -68,8 +69,6 @@ export default function SuperAdmin() {
     const { data, error: fetchError } = await supabase
       .from("companies")
       .select("*");
-
-    console.log("Companies loaded:", data);
 
     if (data) {
       const nextCompanies = buildCompanyRows(data, users);
@@ -193,6 +192,7 @@ export default function SuperAdmin() {
       id: doc.id,
       title: doc.document_type.replaceAll("_", " "),
       url: doc.file_url,
+      bucket: "company-verification",
       type: "Company document",
     }));
 
@@ -202,6 +202,7 @@ export default function SuperAdmin() {
         id: `id-proof-${user.id}`,
         title: `${user.name} ID proof`,
         url: user.id_proof_url,
+        bucket: "id-proofs",
         type: "Employee ID proof",
       }));
 
@@ -227,7 +228,6 @@ export default function SuperAdmin() {
   }, [attendanceByCompany, selectedCompany]);
 
   const setStatus = async (id, newStatus) => {
-    console.log("Setting", id, "to", newStatus);
     setActionId(`${id}-${newStatus}`);
 
     const { data, error: updateError } = await supabase
@@ -235,8 +235,6 @@ export default function SuperAdmin() {
       .update({ status: newStatus })
       .eq("id", id)
       .select();
-
-    console.log("Result:", data, updateError);
 
     if (updateError) {
       alert(`Failed: ${updateError.message}`);
@@ -385,14 +383,11 @@ export default function SuperAdmin() {
               <article key={doc.id} className="mini-card document-card">
                 <strong>{doc.title}</strong>
                 <span className="table-subtext">{doc.type}</span>
-                {isPreviewableImage(doc.url) ? <img src={doc.url} alt={doc.title} className="document-preview" /> : null}
+                {isPreviewableImage(doc.url) ? <PrivateImage supabase={supabase} bucket={doc.bucket} value={doc.url} alt={doc.title} className="document-preview" /> : null}
                 <div className="row-end">
-                  <a className="ghost-button" href={doc.url} target="_blank" rel="noreferrer">
+                  <PrivateFileButton supabase={supabase} bucket={doc.bucket} value={doc.url}>
                     Open
-                  </a>
-                  <a className="primary-button" href={doc.url} download>
-                    Download
-                  </a>
+                  </PrivateFileButton>
                 </div>
               </article>
             ))}
@@ -418,8 +413,10 @@ export default function SuperAdmin() {
               <div className="mini-card stack">
                 <strong>Registered admin face</strong>
                 {selectedCompany.owner?.profile_photo_url ? (
-                  <img
-                    src={selectedCompany.owner.profile_photo_url}
+                  <PrivateImage
+                    supabase={supabase}
+                    bucket="profile-photos"
+                    value={selectedCompany.owner.profile_photo_url}
                     alt={`${selectedCompany.owner.name} profile`}
                     className="document-preview"
                   />
@@ -495,9 +492,9 @@ export default function SuperAdmin() {
               <strong>Documents uploaded</strong>
               <div className="docs-list">
                 {companyDocumentItems.map((doc) => (
-                  <a key={doc.id} href={doc.url} target="_blank" rel="noreferrer" className="link-button">
+                  <PrivateFileButton key={doc.id} supabase={supabase} bucket={doc.bucket} value={doc.url} className="link-button">
                     {doc.title}
-                  </a>
+                  </PrivateFileButton>
                 ))}
                 {!companyDocumentItems.length ? <span className="table-subtext">No documents uploaded.</span> : null}
               </div>

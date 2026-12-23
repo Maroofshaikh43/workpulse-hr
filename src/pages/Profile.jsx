@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import IdentitySetup from "../components/IdentitySetup";
+import { PrivateImage } from "../components/PrivateFile";
 import { countWorkingDaysBetween, formatDate, getFirstDayOfCurrentMonth, getToday, hoursBetween } from "../utils";
 
 export default function Profile() {
-  const { supabase, profile } = useOutletContext();
+  const { supabase, profile, refreshProfile } = useOutletContext();
   const [attendance, setAttendance] = useState([]);
   const [assets, setAssets] = useState([]);
   const [error, setError] = useState("");
@@ -55,6 +57,7 @@ export default function Profile() {
   return (
     <section className="page-stack">
       {!!error && <div className="alert error">{error}</div>}
+      <IdentitySetup supabase={supabase} profile={profile} refreshProfile={refreshProfile} />
       <div className="grid-two responsive">
         <div className="panel">
           <div className="section-header">
@@ -62,7 +65,7 @@ export default function Profile() {
             <p>Your basic company and department information.</p>
           </div>
           <div className="profile-card">
-            <img src={profile.profile_photo_url} alt={profile.name} className="avatar-large" />
+            <PrivateImage supabase={supabase} bucket="profile-photos" value={profile.profile_photo_url} alt={profile.name} className="avatar-large" />
             <div>
               <h3>{profile.name}</h3>
               <p>{profile.email}</p>

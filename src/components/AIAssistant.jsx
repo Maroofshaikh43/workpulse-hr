@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { demoRole } from "../supabase";
 import { askAI } from "../utils/ai";
 import { formatDate, formatTime, getDateOffset, getToday } from "../utils";
 
@@ -321,7 +322,7 @@ export default function AIAssistant({ supabase, profile, company }) {
           <header className="ai-assistant-header">
             <div>
               <strong>WorkPulse AI</strong>
-              <span>{isEmployee ? "Employee Assistant" : "Admin Assistant"}</span>
+              <span>{demoRole ? "Demo: scripted answers" : isEmployee ? "Employee Assistant" : "Admin Assistant"}</span>
             </div>
             <button
               type="button"

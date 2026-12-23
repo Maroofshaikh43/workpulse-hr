@@ -1,20 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { startDemo } from "./demo/mode";
 
-function initialEmployeeForm() {
-  return {
-    name: "",
-    email: "",
-    phone: "",
-    department: "",
-    password: "",
-    profilePhoto: null,
-    profilePhotoPreview: "",
-    idProof: null,
-    businessProof: null,
-    gstProof: null,
-  };
-}
+const emptyEmployeeForm = { name: "", email: "", phone: "", department: "", password: "" };
 
 function hasRecoveryTokens() {
   if (typeof window === "undefined") return false;
@@ -27,15 +15,10 @@ const EMAIL_CONFIRMATION_MESSAGE =
   "Account created! Please check your email and click the confirmation link to activate your account. Only confirmed accounts can log in.";
 
 export default function Auth({ supabase, authError, onRegistered }) {
-  const navigate = useNavigate();
-  const videoRef = useRef(null);
-  const streamRef = useRef(null);
   const [mode, setMode] = useState("login");
   const [loading, setLoading] = useState(false);
-  const [cameraReady, setCameraReady] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
-  const [successCode, setSuccessCode] = useState("");
   const [verifiedCompany, setVerifiedCompany] = useState(null);
   const [loginForm, setLoginForm] = useState({ email: "", password: "" });
   const [forgotPasswordEmail, setForgotPasswordEmail] = useState("");
@@ -46,11 +29,9 @@ export default function Auth({ supabase, authError, onRegistered }) {
     phone: "",
     email: "",
     password: "",
-    businessProof: null,
-    gstProof: null,
   });
   const [companyCodeInput, setCompanyCodeInput] = useState("");
-  const [employeeForm, setEmployeeForm] = useState(initialEmployeeForm());
+  const [employeeForm, setEmployeeForm] = useState(emptyEmployeeForm);
 
   const title = useMemo(() => {
     if (mode === "admin") return "Register as Admin";
@@ -59,20 +40,6 @@ export default function Auth({ supabase, authError, onRegistered }) {
     if (mode === "reset-password") return "Create New Password";
     return "Login";
   }, [mode]);
-
-  useEffect(() => {
-    return () => {
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop());
-      }
-    };
-  }, []);
-
-  useEffect(() => {
-    if (cameraReady && videoRef.current && streamRef.current) {
-      videoRef.current.srcObject = streamRef.current;
-    }
-  }, [cameraReady]);
 
   useEffect(() => {
     if (hasRecoveryTokens()) {
@@ -95,102 +62,23 @@ export default function Auth({ supabase, authError, onRegistered }) {
   const resetMessages = () => {
     setMessage("");
     setError("");
-    setSuccessCode("");
   };
 
-  const resetCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-    setCameraReady(false);
-  };
-
-  const findExistingUserRole = async (email) => {
-    const normalizedEmail = email.trim().toLowerCase();
-    const { data, error } = await supabase.from("users").select("role").eq("email", normalizedEmail).maybeSingle();
-
-    if (error) throw error;
-    return data?.role ?? null;
-  };
-
-  const getRoleDestination = async (userId) => {
-    const { data: superAdminData, error: superAdminError } = await supabase
-      .from("platform_super_admins")
-      .select("id")
-      .eq("id", userId)
-      .maybeSingle();
-
-    if (superAdminError) throw superAdminError;
-    if (superAdminData) return "/super-admin";
-
-    const { data: userData, error: userError } = await supabase
-      .from("users")
-      .select("role")
-      .eq("id", userId)
-      .single();
-
-    if (userError) throw userError;
-
-    if (userData.role === "employee") return "/app/attendance";
-    if (userData.role === "admin" || userData.role === "hr") return "/app/overview";
-    return "/app";
-  };
-
-  const generateCompanyCode = async () => {
-    let attempts = 0;
-    while (attempts < 10) {
-      const code = String(Math.floor(1000000000 + Math.random() * 9000000000));
-      const { data } = await supabase.from("companies").select("id").eq("company_code", code).maybeSingle();
-      if (!data) return code;
-      attempts += 1;
-    }
-    throw new Error("Unable to generate a unique company code. Please try again.");
-  };
-
-  const uploadFile = async (bucket, file, path) => {
-    const { error: uploadError } = await supabase.storage.from(bucket).upload(path, file, {
-      cacheControl: "3600",
-      upsert: true,
+  // The database reads these details once the email is confirmed. See complete_registration() in schema.sql.
+  const register = async (form, registration) => {
+    const { data, error: signUpError } = await supabase.auth.signUp({
+      email: form.email.trim().toLowerCase(),
+      password: form.password,
+      options: { emailRedirectTo: `${window.location.origin}/login`, data: { registration } },
     });
-    if (uploadError) throw uploadError;
-    const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-    return data.publicUrl;
-  };
-
-  const openProfileCamera = async () => {
-    setError("");
-    try {
-      resetCamera();
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" } });
-      streamRef.current = stream;
-      setCameraReady(true);
-    } catch (cameraError) {
-      setError(`Camera access failed: ${cameraError.message}`);
+    if (signUpError) throw signUpError;
+    if (data.user?.identities?.length === 0) {
+      throw new Error("This email is already registered. Please use the Login button.");
     }
-  };
-
-  const captureProfilePhoto = async () => {
-    if (!videoRef.current) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = videoRef.current.videoWidth;
-    canvas.height = videoRef.current.videoHeight;
-    const context = canvas.getContext("2d");
-    context.drawImage(videoRef.current, 0, 0);
-
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
-    if (!blob) {
-      setError("Unable to capture your profile photo. Please try again.");
-      return;
-    }
-
-    const capturedFile = new File([blob], "live-profile.jpg", { type: "image/jpeg" });
-    setEmployeeForm((current) => ({
-      ...current,
-      profilePhoto: capturedFile,
-      profilePhotoPreview: canvas.toDataURL("image/jpeg", 0.92),
-    }));
-    resetCamera();
+    onRegistered();
+    setMode("login");
+    // With email confirmation off, Supabase signs the person in and App opens their workspace.
+    setMessage(data.session ? "Account created. Opening your workspace..." : EMAIL_CONFIRMATION_MESSAGE);
   };
 
   const handleLogin = async (event) => {
@@ -198,17 +86,13 @@ export default function Auth({ supabase, authError, onRegistered }) {
     resetMessages();
     setLoading(true);
     try {
-      const { data: signInData, error: signInError } = await supabase.auth.signInWithPassword({
+      const { error: signInError } = await supabase.auth.signInWithPassword({
         email: loginForm.email.trim().toLowerCase(),
         password: loginForm.password,
       });
 
       if (signInError) throw signInError;
-      if (!signInData.user) throw new Error("We could not load your account.");
-
-      const destination = await getRoleDestination(signInData.user.id);
       setMessage("Login successful. Loading your dashboard...");
-      navigate(destination, { replace: true });
     } catch (signInError) {
       if (signInError.message?.toLowerCase().includes("email not confirmed")) {
         setError("Verify your email from the confirmation link before signing in.");
@@ -226,7 +110,7 @@ export default function Auth({ supabase, authError, onRegistered }) {
     setLoading(true);
 
     const { error: resetError } = await supabase.auth.resetPasswordForEmail(forgotPasswordEmail, {
-      redirectTo: "http://localhost:5173/reset-password",
+      redirectTo: `${window.location.origin}/reset-password`,
     });
 
     setLoading(false);
@@ -299,113 +183,13 @@ export default function Auth({ supabase, authError, onRegistered }) {
     event.preventDefault();
     resetMessages();
     setLoading(true);
-
     try {
-      const normalizedEmail = adminForm.email.trim().toLowerCase();
-      const existingRole = await findExistingUserRole(normalizedEmail);
-
-      if (existingRole === "employee") {
-        throw new Error("This email is already registered as an Employee. Please use the Login button.");
-      }
-
-      if (existingRole === "hr") {
-        throw new Error("This email is already registered with your company workspace. Please use the Login button.");
-      }
-
-      if (existingRole === "admin") {
-        throw new Error("This email is already registered as a Company Admin. Please use the Login button.");
-      }
-
-      const companyCode = await generateCompanyCode();
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: normalizedEmail,
-        password: adminForm.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/login`,
-        },
-      });
-      if (signUpError) throw signUpError;
-      if (!signUpData.user) throw new Error("Supabase did not return a user for the admin registration.");
-
-      const { data: companyData, error: companyError } = await supabase
-        .from("companies")
-        .insert({
-          name: adminForm.companyName,
-          gst_number: adminForm.gstNumber,
-          phone: adminForm.phone,
-          company_code: companyCode,
-          verification_status: "pending",
-        })
-        .select()
-        .single();
-
-      if (companyError) throw companyError;
-
-      const { error: profileError } = await supabase.from("users").insert({
-        id: signUpData.user.id,
-        company_id: companyData.id,
-        name: adminForm.companyName,
-        email: normalizedEmail,
+      await register(adminForm, {
+        kind: "company",
+        company_name: adminForm.companyName,
+        gst_number: adminForm.gstNumber,
         phone: adminForm.phone,
-        department: "Management",
-        role: "admin",
-        is_active: true,
       });
-
-      if (profileError) {
-        await supabase.auth.signOut();
-        throw new Error("We could not finish setting up this company admin account. Please try again.");
-      }
-
-      const verificationDocs = [];
-      if (adminForm.businessProof) {
-        const businessExt = adminForm.businessProof.name.split(".").pop();
-        const businessProofUrl = await uploadFile(
-          "company-verification",
-          adminForm.businessProof,
-          `${companyData.id}/${signUpData.user.id}/business-proof.${businessExt}`,
-        );
-        verificationDocs.push({
-          company_id: companyData.id,
-          document_type: "business_registration",
-          file_url: businessProofUrl,
-          uploaded_by: signUpData.user.id,
-        });
-      }
-      if (adminForm.gstProof) {
-        const gstExt = adminForm.gstProof.name.split(".").pop();
-        const gstProofUrl = await uploadFile(
-          "company-verification",
-          adminForm.gstProof,
-          `${companyData.id}/${signUpData.user.id}/gst-proof.${gstExt}`,
-        );
-        verificationDocs.push({
-          company_id: companyData.id,
-          document_type: "gst_certificate",
-          file_url: gstProofUrl,
-          uploaded_by: signUpData.user.id,
-        });
-      }
-
-      if (verificationDocs.length) {
-        const { error: docsError } = await supabase.from("company_verification_documents").insert(verificationDocs);
-        if (docsError) throw docsError;
-      }
-
-      await supabase.auth.signOut();
-      onRegistered();
-      setSuccessCode(companyCode);
-      setMessage(EMAIL_CONFIRMATION_MESSAGE);
-      setAdminForm({
-        companyName: "",
-        gstNumber: "",
-        phone: "",
-        email: "",
-        password: "",
-        businessProof: null,
-        gstProof: null,
-      });
-      setMode("login");
     } catch (registrationError) {
       setError(registrationError.message);
     } finally {
@@ -417,22 +201,11 @@ export default function Auth({ supabase, authError, onRegistered }) {
     event.preventDefault();
     resetMessages();
     setLoading(true);
-    const { data, error: verifyError } = await supabase
-      .from("companies")
-      .select("id,name,company_code,verification_status,status")
-      .eq("company_code", companyCodeInput)
-      .single();
+    const { data: matches, error: verifyError } = await supabase.rpc("find_company_by_code", { code: companyCodeInput });
     setLoading(false);
-    if (verifyError) {
-      setError("Invalid company code.");
-      return;
-    }
-    if (data.status && data.status !== "approved") {
-      setError("This company is not active yet. Employees can join only after approval.");
-      return;
-    }
-    if (!data.status && data.verification_status !== "verified") {
-      setError("This company is not verified yet. Employees can join only after approval.");
+    const data = matches?.[0];
+    if (verifyError || !data) {
+      setError("We couldn't find an active company with that code.");
       return;
     }
     setVerifiedCompany(data);
@@ -442,86 +215,18 @@ export default function Auth({ supabase, authError, onRegistered }) {
   const handleEmployeeRegister = async (event) => {
     event.preventDefault();
     resetMessages();
-
-    if (!employeeForm.profilePhoto) {
-      setError("A live camera profile capture is required.");
-      return;
-    }
-
-    if (!verifiedCompany) {
-      setError("Please verify the company code first.");
-      return;
-    }
-
     setLoading(true);
-
     try {
-      const normalizedEmail = employeeForm.email.trim().toLowerCase();
-      const existingRole = await findExistingUserRole(normalizedEmail);
-
-      if (existingRole === "admin") {
-        throw new Error("This email is already registered as a Company Admin. Please use the Login button.");
-      }
-
-      if (existingRole === "hr") {
-        throw new Error("This email is already registered with your company workspace. Please use the Login button.");
-      }
-
-      if (existingRole === "employee") {
-        throw new Error("This email is already registered as an Employee. Please use the Login button.");
-      }
-
-      const tempUploadKey = crypto.randomUUID();
-      const profilePhotoUrl = await uploadFile(
-        "profile-photos",
-        employeeForm.profilePhoto,
-        `${verifiedCompany.id}/${tempUploadKey}/profile.jpg`,
-      );
-
-      let idProofUrl = null;
-      if (employeeForm.idProof) {
-        const idExt = employeeForm.idProof.name.split(".").pop();
-        idProofUrl = await uploadFile(
-          "id-proofs",
-          employeeForm.idProof,
-          `${verifiedCompany.id}/${tempUploadKey}/id-proof.${idExt}`,
-        );
-      }
-
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: normalizedEmail,
-        password: employeeForm.password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/login`,
-        },
-      });
-      if (signUpError) throw signUpError;
-      if (!signUpData.user) throw new Error("Supabase did not return a user for this registration.");
-
-      const { error: insertError } = await supabase.from("users").insert({
-        id: signUpData.user.id,
-        company_id: verifiedCompany.id,
+      await register(employeeForm, {
+        kind: "employee",
+        company_code: companyCodeInput,
         name: employeeForm.name,
-        email: normalizedEmail,
         phone: employeeForm.phone,
         department: employeeForm.department,
-        role: "employee",
-        profile_photo_url: profilePhotoUrl,
-        id_proof_url: idProofUrl,
-        is_active: true,
       });
-      if (insertError) {
-        await supabase.auth.signOut();
-        throw new Error("We could not finish creating this employee account. Please try again.");
-      }
-
-      await supabase.auth.signOut();
-      onRegistered();
-      setMessage(EMAIL_CONFIRMATION_MESSAGE);
-      setEmployeeForm(initialEmployeeForm());
+      setEmployeeForm(emptyEmployeeForm);
       setVerifiedCompany(null);
       setCompanyCodeInput("");
-      setMode("login");
     } catch (registrationError) {
       setError(registrationError.message);
     } finally {
@@ -570,12 +275,6 @@ export default function Auth({ supabase, authError, onRegistered }) {
             {!!authError && <div className="alert error">{authError}</div>}
             {!!error && <div className="alert error">{error}</div>}
             {!!message && <div className="alert success">{message}</div>}
-            {!!successCode && (
-              <div className="alert success">
-                Company code: <strong>{successCode}</strong>
-              </div>
-            )}
-
             {mode === "login" && (
               <form onSubmit={handleLogin} className="stack">
                 <label>
@@ -598,6 +297,9 @@ export default function Auth({ supabase, authError, onRegistered }) {
                 </label>
                 <button className="primary-button full-width" type="submit" disabled={loading}>
                   {loading ? "Signing In..." : "Login"}
+                </button>
+                <button type="button" className="ghost-button full-width" onClick={() => startDemo("admin")}>
+                  Try demo, no signup
                 </button>
                 <div className="auth-link-list">
                   <button type="button" className="text-button" onClick={() => setMode("admin")}>
@@ -717,34 +419,13 @@ export default function Auth({ supabase, authError, onRegistered }) {
                 Password
                 <input
                   type="password"
+                  minLength={8}
                   value={adminForm.password}
                   onChange={(event) => setAdminForm((current) => ({ ...current, password: event.target.value }))}
                   required
                 />
               </label>
-              <div className="grid-two">
-                <label>
-                  Business Proof
-                  <input
-                    type="file"
-                    accept="image/*,.pdf"
-                    onChange={(event) =>
-                      setAdminForm((current) => ({ ...current, businessProof: event.target.files?.[0] ?? null }))
-                    }
-                    required
-                  />
-                </label>
-                <label>
-                  GST Certificate
-                  <input
-                    type="file"
-                    accept="image/*,.pdf"
-                    onChange={(event) =>
-                      setAdminForm((current) => ({ ...current, gstProof: event.target.files?.[0] ?? null }))
-                    }
-                  />
-                </label>
-              </div>
+              <p>You can upload your company documents after you log in.</p>
               <button className="primary-button full-width" type="submit" disabled={loading}>
                 {loading ? "Creating..." : "Create Admin Account"}
               </button>
@@ -780,7 +461,7 @@ export default function Auth({ supabase, authError, onRegistered }) {
             <form onSubmit={handleEmployeeRegister} className="stack">
               <div className="inline-banner">
                 <strong>{verifiedCompany.name}</strong>
-                <span>Email verification is required before first login.</span>
+                <span>Your account will be linked to this company.</span>
               </div>
               <div className="grid-two">
                 <label>
@@ -823,69 +504,18 @@ export default function Auth({ supabase, authError, onRegistered }) {
                 Password
                 <input
                   type="password"
+                  minLength={8}
                   value={employeeForm.password}
                   onChange={(event) => setEmployeeForm((current) => ({ ...current, password: event.target.value }))}
                   required
                 />
               </label>
-              <div className="camera-onboarding">
-                {!cameraReady && !employeeForm.profilePhotoPreview && (
-                  <button type="button" className="ghost-button" onClick={openProfileCamera}>
-                    Open Live Camera
-                  </button>
-                )}
-                {cameraReady && (
-                  <div className="camera-card">
-                    <video ref={videoRef} autoPlay playsInline className="camera-view" />
-                    <div className="row-end">
-                      <button type="button" className="ghost-button" onClick={resetCamera}>
-                        Cancel
-                      </button>
-                      <button type="button" className="primary-button" onClick={captureProfilePhoto}>
-                        Capture Photo
-                      </button>
-                    </div>
-                  </div>
-                )}
-                {employeeForm.profilePhotoPreview && (
-                  <div className="capture-result">
-                    <img src={employeeForm.profilePhotoPreview} alt="Live profile capture preview" className="photo-preview" />
-                    <div className="mini-card">
-                      <strong>Live capture ready</strong>
-                      <p>This image will be stored as the employee profile photo after signup completes.</p>
-                      <button
-                        type="button"
-                        className="ghost-button"
-                        onClick={() =>
-                          setEmployeeForm((current) => ({
-                            ...current,
-                            profilePhoto: null,
-                            profilePhotoPreview: "",
-                          }))
-                        }
-                      >
-                        Retake Photo
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-              <label>
-                Photo ID
-                <input
-                  type="file"
-                  accept="image/*,.pdf"
-                  onChange={(event) =>
-                    setEmployeeForm((current) => ({ ...current, idProof: event.target.files?.[0] ?? null }))
-                  }
-                />
-              </label>
+              <p>You will take your face photo from your profile after you log in.</p>
               <div className="row-end">
                 <button
                   type="button"
                   className="ghost-button"
                   onClick={() => {
-                    resetCamera();
                     setMode("employee-code");
                     setVerifiedCompany(null);
                   }}

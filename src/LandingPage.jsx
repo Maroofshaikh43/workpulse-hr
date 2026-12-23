@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { Icon } from "./brand";
+import { startDemo } from "./demo/mode";
 
 const features = [
   { icon: "attendance", title: "Verified attendance", description: "Trusted check-ins with location-aware controls." },
@@ -55,12 +56,12 @@ export default function LandingPage() {
             <h1>Run modern team operations.</h1>
             <p>Attendance, approvals, payroll, and reporting for ambitious companies.</p>
             <div className="marketing-cta-row">
-              <Link className="primary-button" to="/login">
+              <button type="button" className="primary-button" onClick={() => startDemo("admin")}>
+                Try demo, no signup
+              </button>
+              <Link className="ghost-button" to="/login">
                 Start free
               </Link>
-              <a className="ghost-button" href="#pricing">
-                View pricing
-              </a>
             </div>
           </div>
 

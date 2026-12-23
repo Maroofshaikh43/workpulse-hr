@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { PrivateFileButton } from "../components/PrivateFile";
+import { fileExtension, uploadPrivateFile } from "../utils/files";
 import { createCsv, downloadTextFile, formatDate } from "../utils";
 
 const defaultForm = {
@@ -57,16 +59,6 @@ export default function SalarySlips() {
     loadData();
   }, []);
 
-  const uploadFile = async (file, path) => {
-    const { error: uploadError } = await supabase.storage.from("salary-slips").upload(path, file, {
-      cacheControl: "3600",
-      upsert: true,
-    });
-    if (uploadError) throw uploadError;
-    const { data } = supabase.storage.from("salary-slips").getPublicUrl(path);
-    return data.publicUrl;
-  };
-
   const handleManagerSubmit = async (event) => {
     event.preventDefault();
     setError("");
@@ -75,10 +67,11 @@ export default function SalarySlips() {
     try {
       let slipFileUrl = null;
       if (form.slipFile) {
-        const extension = form.slipFile.name.split(".").pop();
-        slipFileUrl = await uploadFile(
+        slipFileUrl = await uploadPrivateFile(
+          supabase,
+          "salary-slips",
+          `${profile.company_id}/${form.user_id}/${form.year}-${form.month}-${Date.now()}.${fileExtension(form.slipFile)}`,
           form.slipFile,
-          `${profile.company_id}/${form.user_id}/${form.year}-${form.month}.${extension}`,
         );
       }
 
@@ -307,9 +300,9 @@ export default function SalarySlips() {
           </div>
           <div className="row-end">
             {selectedSlip.slip_file_url && (
-              <a className="ghost-button" href={selectedSlip.slip_file_url} target="_blank" rel="noreferrer">
+              <PrivateFileButton supabase={supabase} bucket="salary-slips" value={selectedSlip.slip_file_url}>
                 Open Uploaded File
-              </a>
+              </PrivateFileButton>
             )}
             <button type="button" className="primary-button" onClick={() => downloadSlipCsv(selectedSlip)}>
               Download CSV

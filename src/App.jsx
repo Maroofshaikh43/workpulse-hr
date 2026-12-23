@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Auth from "./Auth";
 import { WorkPulseLogo } from "./brand";
 import Dashboard from "./Dashboard";
 import LandingPage from "./LandingPage";
+import PendingDocuments from "./components/PendingDocuments";
 import { supabase } from "./supabase";
-import Attendance from "./pages/Attendance";
 import Leave from "./pages/Leave";
 import Mail from "./pages/Mail";
 import DailyReport from "./pages/DailyReport";
@@ -17,12 +17,15 @@ import Employees from "./pages/Employees";
 import LeaveApprovals from "./pages/LeaveApprovals";
 import Broadcast from "./pages/Broadcast";
 import Reports from "./pages/Reports";
-import Analytics from "./pages/Analytics";
 import RoleManagement from "./pages/RoleManagement";
 import CompanySettings from "./pages/CompanySettings";
-import SuperAdmin from "./pages/SuperAdmin";
 import Assets from "./pages/Assets";
 import Notifications from "./pages/Notifications";
+
+// These pull in the face-recognition and chart libraries, so load them only when opened.
+const Attendance = lazy(() => import("./pages/Attendance"));
+const Analytics = lazy(() => import("./pages/Analytics"));
+const SuperAdmin = lazy(() => import("./pages/SuperAdmin"));
 
 function hasRecoveryTokens() {
   if (typeof window === "undefined") return false;
@@ -42,7 +45,7 @@ function LoadingScreen({ label }) {
   );
 }
 
-function BlockedScreen({ reason, onLogout }) {
+function BlockedScreen({ reason, company, onLogout }) {
   const screens = {
     suspended: {
       icon: "🔒",
@@ -133,6 +136,9 @@ function BlockedScreen({ reason, onLogout }) {
         >
           {screen.contact}
         </p>
+        {reason === "pending" && company?.adminId ? (
+          <PendingDocuments supabase={supabase} companyId={company.id} userId={company.adminId} />
+        ) : null}
         <button type="button" className="primary-button" onClick={onLogout}>
           Logout
         </button>
@@ -141,10 +147,10 @@ function BlockedScreen({ reason, onLogout }) {
   );
 }
 
-function ProtectedRoute({ session, profile, loading, blockReason, onLogout, children }) {
+function ProtectedRoute({ session, profile, company, loading, blockReason, onLogout, children }) {
   if (loading) return <LoadingScreen label="Preparing your workspace..." />;
   if (!session) return <Navigate to="/login" replace />;
-  if (blockReason) return <BlockedScreen reason={blockReason} onLogout={onLogout} />;
+  if (blockReason) return <BlockedScreen reason={blockReason} company={company} onLogout={onLogout} />;
   if (!profile) return <LoadingScreen label="Loading your profile..." />;
   return children;
 }
@@ -204,11 +210,26 @@ export default function App() {
       return;
     }
 
-    const { data: userProfile, error: profileError } = await supabase
-      .from("users")
-      .select("*, companies(id, name, status)")
-      .eq("id", currentSession.user.id)
-      .maybeSingle();
+    const fetchProfile = () =>
+      supabase
+        .from("users")
+        .select("*, companies(id, name, status)")
+        .eq("id", currentSession.user.id)
+        .maybeSingle();
+
+    let { data: userProfile, error: profileError } = await fetchProfile();
+
+    // First sign-in after confirming the email: the database creates the profile from the sign-up details.
+    if (!profileError && !userProfile) {
+      const { error: registrationError } = await supabase.rpc("complete_registration");
+      if (registrationError) {
+        await supabase.auth.signOut();
+        setAuthError(registrationError.message);
+        setLoading(false);
+        return;
+      }
+      ({ data: userProfile, error: profileError } = await fetchProfile());
+    }
 
     if (profileError) {
       setAuthError(profileError.message);
@@ -226,16 +247,9 @@ export default function App() {
       return;
     }
 
-    if (userProfile.role === "super_admin") {
-      setProfile(userProfile);
-      setCompany(userProfile.companies ?? null);
-      setLoading(false);
-      return;
-    }
-
-    if (userProfile.role !== "admin" && !currentSession.user.email_confirmed_at) {
+    if (!userProfile.is_active) {
       await supabase.auth.signOut();
-      setAuthError("Verify your email before accessing the dashboard.");
+      setAuthError("This account has been deactivated. Please contact your HR team.");
       setProfile(null);
       setCompany(null);
       setLoading(false);
@@ -272,6 +286,7 @@ export default function App() {
         id: userProfile.company_id,
         status: companyStatus,
         name: userProfile?.companies?.name ?? "",
+        adminId: userProfile.role === "admin" ? userProfile.id : null,
       });
       setBlockReason("pending");
       setLoading(false);
@@ -300,39 +315,32 @@ export default function App() {
     setLoading(false);
   };
 
-  useEffect(() => {
-    let isMounted = true;
+  const loadedUserId = useRef(undefined);
 
-    const boot = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!isMounted) return;
-      setSession(data.session ?? null);
-      await loadProfile(data.session ?? null);
+  useEffect(() => {
+    // Supabase repeats the sign-in event when a tab regains focus. Reload only when the person changes.
+    const applySession = (nextSession) => {
+      setSession(nextSession ?? null);
+      const userId = nextSession?.user?.id ?? null;
+      if (loadedUserId.current === userId) return;
+      loadedUserId.current = userId;
+      loadProfile(nextSession ?? null);
     };
 
-    boot();
+    supabase.auth.getSession().then(({ data }) => applySession(data.session));
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession ?? null);
-      loadProfile(nextSession ?? null);
+      // Calling Supabase inside this callback can deadlock, so let it finish first.
+      window.setTimeout(() => applySession(nextSession), 0);
     });
 
-    const handleUnload = () => {
-      supabase.auth.signOut();
-    };
-
-    window.addEventListener("beforeunload", handleUnload);
-
-    return () => {
-      isMounted = false;
-      subscription.unsubscribe();
-      window.removeEventListener("beforeunload", handleUnload);
-    };
+    return () => subscription.unsubscribe();
   }, []);
 
   return (
+    <Suspense fallback={<LoadingScreen label="Loading..." />}>
     <Routes>
       <Route path="/" element={session ? <Navigate to={getPostLoginRoute(profile)} replace /> : <LandingPage />} />
       <Route
@@ -366,6 +374,7 @@ export default function App() {
           <ProtectedRoute
             session={session}
             profile={profile}
+            company={company}
             loading={loading}
             blockReason={blockReason}
             onLogout={logout}
@@ -415,5 +424,6 @@ export default function App() {
       </Route>
       <Route path="*" element={<Navigate to={session ? getPostLoginRoute(profile) : "/"} replace />} />
     </Routes>
+    </Suspense>
   );
 }

@@ -2068,7 +2068,7 @@ tr:last-child td {
 
 @media (max-width: 920px) {
   .app-shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .sidebar {
@@ -3559,5 +3559,57 @@ tr:last-child td {
     flex: 1 1 40%;
     border-right: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
+  }
+}
+
+.demo-banner {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 16px;
+  background: #312e81;
+  color: #eef2ff;
+  font-size: 14px;
+}
+
+.demo-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.demo-banner button {
+  padding: 6px 12px;
+  border: 1px solid #818cf8;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.demo-banner button[aria-pressed="true"] {
+  background: #eef2ff;
+  color: #312e81;
+  font-weight: 600;
+}
+
+@media (max-width: 920px) {
+  .content-area > *,
+  .page-stack > *,
+  .panel {
+    min-width: 0;
+  }
+
+  .page-stack {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .smart-alert-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

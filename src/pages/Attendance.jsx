@@ -2,6 +2,7 @@ import * as faceapi from "@vladmandic/face-api";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router-dom";
 import { formatLongDate, formatTime, getToday } from "../utils";
+import { getPrivateUrl } from "../utils/files";
 
 function getDistance(lat1, lng1, lat2, lng2) {
   const earthRadius = 6371e3;
@@ -145,7 +146,8 @@ export default function Attendance() {
     }
 
     setTodayAttendance(attendanceData ?? null);
-    setRegisteredPhotoUrl(userData?.profile_photo_url ?? "");
+    const photoUrl = await getPrivateUrl(supabase, "profile-photos", userData?.profile_photo_url).catch(() => "");
+    setRegisteredPhotoUrl(photoUrl);
     setCompanyConfig(freshCompany ?? null);
 
     if (attendanceData?.check_in_time && attendanceData?.check_out_time) {
@@ -165,7 +167,7 @@ export default function Attendance() {
     setPageLoading(false);
     return {
       attendance: attendanceData ?? null,
-      profilePhotoUrl: userData?.profile_photo_url ?? "",
+      profilePhotoUrl: photoUrl,
       company: freshCompany ?? null,
     };
   };
@@ -283,7 +285,7 @@ export default function Attendance() {
   const verifyFaces = async () => {
     try {
       if (!registeredPhotoUrl) {
-        setError("Please upload profile photo in Profile settings before checking in.");
+        setError("Take your face photo on the Profile page before checking in.");
         return;
       }
 
@@ -326,8 +328,6 @@ export default function Attendance() {
       const distanceBetweenFaces = faceapi.euclideanDistance(profileDetection.descriptor, selfieDetection.descriptor);
       const confidence = Math.max(0, Math.round((1 - distanceBetweenFaces) * 100));
       const isMatch = distanceBetweenFaces < 0.5;
-
-      console.log("Face distance:", distanceBetweenFaces);
 
       setVerifyConfidence(confidence);
 
@@ -379,7 +379,7 @@ export default function Attendance() {
     }
 
     if (!registeredPhotoUrl) {
-      setError("Please upload profile photo in Profile settings before checking in.");
+      setError("Take your face photo on the Profile page before checking in.");
       return;
     }
 
@@ -544,7 +544,7 @@ export default function Attendance() {
               {registeredPhotoUrl ? (
                 <img src={registeredPhotoUrl} alt="Your registered face" className="photo-preview comparison-photo" />
               ) : (
-                <p>Please upload profile photo in Profile settings before checking in.</p>
+                <p>Take your face photo on the Profile page before checking in.</p>
               )}
             </div>
 

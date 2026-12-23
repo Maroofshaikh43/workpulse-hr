@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useOutletContext } from "react-router-dom";
+import { createSignupClient } from "../supabase";
 import { createCsv, downloadTextFile, formatDate, getToday } from "../utils";
 
 const defaultForm = {
@@ -72,35 +73,28 @@ export default function Employees() {
     setSubmitting(true);
 
     try {
-      const currentSession = (await supabase.auth.getSession()).data.session;
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: form.email,
+      const email = form.email.trim().toLowerCase();
+      const { data: signUpData, error: signUpError } = await createSignupClient().auth.signUp({
+        email,
         password: form.password,
         options: {
           emailRedirectTo: `${window.location.origin}/auth`,
         },
       });
       if (signUpError) throw signUpError;
-      if (!signUpData.user) throw new Error("Supabase did not return a user for employee creation.");
+      if (!signUpData.user?.identities?.length) throw new Error("This email is already registered.");
 
       const { error: insertError } = await supabase.from("users").insert({
         id: signUpData.user.id,
         company_id: profile.company_id,
         name: form.name,
-        email: form.email,
+        email,
         phone: form.phone,
         department: form.department,
         role: "employee",
         is_active: true,
       });
       if (insertError) throw insertError;
-
-      if (currentSession) {
-        await supabase.auth.setSession({
-          access_token: currentSession.access_token,
-          refresh_token: currentSession.refresh_token,
-        });
-      }
 
       setMessage("Employee account created. They must verify their email before accessing the app.");
       setForm(defaultForm);
@@ -110,6 +104,17 @@ export default function Employees() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const resetPhoto = async (employee) => {
+    setError("");
+    const { error: updateError } = await supabase.from("users").update({ profile_photo_url: null }).eq("id", employee.id);
+    if (updateError) {
+      setError(updateError.message);
+      return;
+    }
+    setMessage(`${employee.name} can now take a new face photo from their profile.`);
+    loadEmployees();
   };
 
   const saveDriveLink = async (employeeId) => {
@@ -153,7 +158,7 @@ export default function Employees() {
       <div className="panel">
         <div className="section-header">
           <h2>Employee Onboarding</h2>
-          <p>Create accounts for new joiners and let Supabase send verification emails automatically.</p>
+          <p>Create accounts for new joiners and we email them a link to verify their address.</p>
         </div>
         <form onSubmit={handleCreateEmployee} className="stack">
           <div className="grid-three">
@@ -254,6 +259,11 @@ export default function Employees() {
                     <button type="button" className="link-button" onClick={() => handleStatusToggle(employee)} disabled={statusActionId === employee.id}>
                       {statusActionId === employee.id ? "Updating..." : employee.is_active ? "Remove" : "Restore"}
                     </button>
+                    {employee.profile_photo_url ? (
+                      <button type="button" className="link-button" onClick={() => resetPhoto(employee)}>
+                        Reset photo
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}

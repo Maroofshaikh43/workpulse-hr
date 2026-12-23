@@ -127,11 +127,10 @@ export default function CompanySettings() {
       return;
     }
 
-    const { data } = supabase.storage.from("company-verification").getPublicUrl(path);
     const { error: insertError } = await supabase.from("company_verification_documents").insert({
       company_id: profile.company_id,
       document_type: verificationType,
-      file_url: data.publicUrl,
+      file_url: path,
       uploaded_by: profile.id,
     });
 

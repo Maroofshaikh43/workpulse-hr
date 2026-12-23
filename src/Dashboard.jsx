@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import AIAssistant from "./components/AIAssistant";
+import DemoBanner from "./demo/DemoBanner";
+import { demoRole } from "./supabase";
 import { Icon } from "./brand";
 import { formatLiveDateTime } from "./utils";
 
@@ -53,7 +55,7 @@ export default function Dashboard({ supabase, profile, company, refreshProfile, 
   );
 
   useEffect(() => {
-    const allowedPaths = items.map((item) => `/app/${item.to}`);
+    const allowedPaths = [...items.map((item) => `/app/${item.to}`), "/app/notifications"];
     if (!allowedPaths.includes(location.pathname) && location.pathname !== "/app") {
       navigate(`/app/${items[0].to}`, { replace: true });
     }
@@ -104,6 +106,8 @@ export default function Dashboard({ supabase, profile, company, refreshProfile, 
   };
 
   return (
+    <>
+    {demoRole ? <DemoBanner role={demoRole} /> : null}
     <div className={`app-shell${sidebarOpen ? " sidebar-open" : ""}`}>
       <button
         type="button"
@@ -242,6 +246,7 @@ export default function Dashboard({ supabase, profile, company, refreshProfile, 
           </div>
         </header>
 
+        <Suspense fallback={<section className="panel empty-state">Loading...</section>}>
         <Outlet
           context={{
             supabase,
@@ -252,10 +257,12 @@ export default function Dashboard({ supabase, profile, company, refreshProfile, 
             setPendingLeaves: () => {},
           }}
         />
+        </Suspense>
         {profile && company?.status === "approved" ? (
           <AIAssistant supabase={supabase} profile={profile} company={company} />
         ) : null}
       </main>
     </div>
+    </>
   );
 }
