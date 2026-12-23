@@ -1,0 +1,21 @@
+name: Keep database awake
+
+# Supabase pauses free projects that nobody uses for about a week.
+# GitHub turns this schedule off after 60 days without a commit. Turn it back on from the Actions tab.
+on:
+  schedule:
+    - cron: "17 5 */2 * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/keep-awake.yml]
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Ask the database a small question
+        run: curl --fail --silent --show-error --retry 8 --retry-delay 20 --retry-all-errors https://workpulse-lovat.vercel.app/api/health
