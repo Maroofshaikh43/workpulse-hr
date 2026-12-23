@@ -31,13 +31,12 @@ function DetailModal({ title, onClose, children }) {
 }
 
 export default function SuperAdmin() {
-  const { supabase, profile } = useOutletContext();
+  const { supabase } = useOutletContext();
   const [companies, setCompanies] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [users, setUsers] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [notes, setNotes] = useState({});
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [actionId, setActionId] = useState("");
   const [documentsCompanyId, setDocumentsCompanyId] = useState("");
@@ -288,7 +287,6 @@ export default function SuperAdmin() {
   return (
     <section className="page-stack">
       {!!error && <div className="alert error">{error}</div>}
-      {!!message && <div className="alert success">{message}</div>}
 
       {loading || supportingDataLoading ? <div className="panel empty-state">Loading companies...</div> : null}
 

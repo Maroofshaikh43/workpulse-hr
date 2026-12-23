@@ -14,7 +14,6 @@ export default function Overview() {
   const loadOverview = async () => {
     setLoading(true);
     const twoWeeksAgo = getDateOffset(-13);
-    const today = getToday();
     const [employeesResponse, todayAttendanceResponse, historyAttendanceResponse, reportResponse] = await Promise.all([
       supabase
         .from("users")

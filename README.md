@@ -3,6 +3,7 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/Maroofshaikh43/workpulse-hr/actions/workflows/checks.yml"><img alt="Checks" src="https://github.com/Maroofshaikh43/workpulse-hr/actions/workflows/checks.yml/badge.svg"></a>
   <img alt="React 18" src="https://img.shields.io/badge/React_18-20232A?logo=react&logoColor=61DAFB">
   <img alt="Vite" src="https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white">
   <img alt="Supabase" src="https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=white">
@@ -92,6 +93,15 @@ The demo works straight away at `http://localhost:5173/demo`. For real accounts:
    ```
 
 3. On Vercel, also set `NVIDIA_API_KEY` for the assistant. To choose the models, set `NVIDIA_MODELS` to a comma-separated list.
+
+## Tests
+
+```bash
+npm test        # run the tests
+npm run check   # lint, test and build
+```
+
+The most useful ones are in [`tests/database.test.js`](tests/database.test.js). They load the real access rules into an in-memory Postgres, then try to break them: an employee making themselves admin, opening a colleague's ID, or approving their own leave. GitHub runs every check on each push to `main`.
 
 ## What I would improve next
 

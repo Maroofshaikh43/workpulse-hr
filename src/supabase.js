@@ -9,7 +9,6 @@ export const demoRole = getDemoRole();
 
 function createLiveClient(auth) {
   if (!supabaseUrl || !supabaseAnonKey) {
-    // eslint-disable-next-line no-console
     console.warn("Missing Supabase environment variables.");
   }
   // A placeholder keeps the public pages and the demo working without a database.
